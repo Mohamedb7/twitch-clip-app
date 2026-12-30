@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clip Twitch Express</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e0e10;
+    --card: #18181b;
+    --purple: #9147ff;
+    --purple-dark: #772ce8;
+    --text: #efeff1;
+    --muted: #adadb8;
+    --green: #00b371;
+    --red: #eb0400;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .wrap { width: 100%; max-width: 480px; padding: 24px 16px 40px; }
+  h1 { font-size: 1.3rem; text-align: center; margin: 12px 0 24px; }
+  h1 span { color: var(--purple); }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+  input[type=text] {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid #3a3a3d;
+    background: #0e0e10;
+    color: var(--text);
+    font-size: 1rem;
+    margin-bottom: 14px;
+  }
+  button {
+    width: 100%;
+    padding: 16px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: var(--purple); color: white; }
+  .btn-primary:active { background: var(--purple-dark); }
+  .btn-clip {
+    background: var(--green);
+    color: white;
+    font-size: 1.4rem;
+    padding: 24px;
+  }
+  .btn-clip:disabled { background: #3a3a3d; color: var(--muted); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid #3a3a3d;
+    font-weight: 400;
+    font-size: 0.9rem;
+    margin-top: 10px;
+  }
+  .status { text-align: center; font-size: 0.9rem; color: var(--muted); margin-top: 12px; min-height: 1.2em; }
+  .status.error { color: var(--red); }
+  .status.ok { color: var(--green); }
+  .result a {
+    display: block;
+    text-align: center;
+    background: #0e0e10;
+    border: 1px solid var(--green);
+    color: var(--green);
+    padding: 14px;
+    border-radius: 10px;
+    margin-top: 10px;
+    text-decoration: none;
+    font-weight: 600;
+    word-break: break-all;
+  }
+  .hidden { display: none !important; }
+  .pill {
+    display: inline-block;
+    background: #0e0e10;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+  .pill b { color: var(--text); }
+  details { color: var(--muted); font-size: 0.85rem; }
+  summary { cursor: pointer; margin-bottom: 8px; }
+  a.link { color: var(--purple); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚡ Clip Twitch <span>Express</span></h1>
+
+  <!-- Etape config : Client ID -->
+  <div class="card" id="setupCard">
+    <label for="clientId">Client ID Twitch (app développeur)</label>
+    <input type="text" id="clientId" placeholder="ex: abcd1234...">
+    <button class="btn-primary" id="saveClientId">Enregistrer</button>
+    <p class="status" id="setupStatus"></p>
+    <details>
+      <summary>Comment obtenir un Client ID ?</summary>
+      <p>
+        1. Va sur <a class="link" href="https://dev.twitch.tv/console/apps/create" target="_blank">dev.twitch.tv/console/apps/create</a><br>
+        2. Nom libre, Catégorie « Application Integration »<br>
+        3. Client Type : <b>Public</b><br>
+        4. OAuth Redirect URLs : ajoute l'URL exacte de cette page (vois-la dans la barre d'adresse une fois déployée)<br>
+        5. Crée, copie le Client ID ici.
+      </p>
+    </details>
+  </div>
+
+  <!-- Etape connexion Twitch -->
+  <div class="card hidden" id="authCard">
+    <button class="btn-primary" id="connectBtn">Se connecter à Twitch</button>
+    <p class="status" id="authStatus"></p>
+  </div>
+
+  <!-- Etape clip -->
+  <div class="card hidden" id="clipCard">
+    <span class="pill">Connecté <span id="loginPill"></span></span>
+    <label for="channel">Chaîne à clipper</label>
+    <input type="text" id="channel" placeholder="ex: zerator">
+    <button class="btn-clip" id="clipBtn">🎬 CLIP MAINTENANT</button>
+    <p class="status" id="clipStatus"></p>
+    <div class="result hidden" id="result"></div>
+    <button class="btn-secondary" id="logoutBtn">Changer de compte / chaîne</button>
+  </div>
+</div>
+
+<script>
+const SCOPE = "clips:edit";
+
+function redirectUri() {
+  return location.origin + location.pathname;
+}
+
+function qs(id) { return document.getElementById(id); }
+
+function getStore(key) { return localStorage.getItem(key) || ""; }
+function setStore(key, val) { localStorage.setItem(key, val); }
+function clearStore(key) { localStorage.removeItem(key); }
+
+function setStatus(id, msg, cls) {
+  const el = qs(id);
+  el.textContent = msg;
+  el.className = "status" + (cls ? " " + cls : "");
+}
+
+async function twitchGet(url, clientId, token) {
+  const r = await fetch(url, {
+    headers: { "Client-Id": clientId, "Authorization": "Bearer " + token }
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function twitchPost(url, clientId, token) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Client-Id": clientId, "Authorization": "Bearer " + token }
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || ("HTTP " + r.status));
+  return data;
+}
+
+async function validateToken(token) {
+  const r = await fetch("https://id.twitch.tv/oauth2/validate", {
+    headers: { "Authorization": "Bearer " + token }
+  });
+  if (!r.ok) return null;
+  return r.json();
+}
+
+function render() {
+  const clientId = getStore("clientId");
+  const token = getStore("token");
+  const login = getStore("login");
+
+  qs("setupCard").classList.toggle("hidden", !!clientId);
+  qs("authCard").classList.toggle("hidden", !clientId || !!token);
+  qs("clipCard").classList.toggle("hidden", !clientId || !token);
+
+  if (clientId) qs("clientId").value = clientId;
+  if (login) qs("loginPill").textContent = login;
+  const savedChannel = getStore("channel");
+  if (savedChannel) qs("channel").value = savedChannel;
+}
+
+qs("saveClientId").addEventListener("click", () => {
+  const val = qs("clientId").value.trim();
+  if (!val) { setStatus("setupStatus", "Colle ton Client ID d'abord.", "error"); return; }
+  setStore("clientId", val);
+  setStatus("setupStatus", "Enregistré !", "ok");
+  render();
+});
+
+qs("connectBtn").addEventListener("click", () => {
+  const clientId = getStore("clientId");
+  const url = "https://id.twitch.tv/oauth2/authorize?" + new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri(),
+    response_type: "token",
+    scope: SCOPE
+  });
+  location.href = url;
+});
+
+qs("logoutBtn").addEventListener("click", () => {
+  clearStore("token");
+  clearStore("login");
+  setStatus("clipStatus", "", "");
+  qs("result").classList.add("hidden");
+  render();
+});
+
+qs("clipBtn").addEventListener("click", async () => {
+  const clientId = getStore("clientId");
+  const token = getStore("token");
+  const channel = qs("channel").value.trim();
+  if (!channel) { setStatus("clipStatus", "Indique une chaîne.", "error"); return; }
+  setStore("channel", channel);
+
+  qs("clipBtn").disabled = true;
+  qs("result").classList.add("hidden");
+  setStatus("clipStatus", "Recherche de la chaîne...", "");
+
+  try {
+    const users = await twitchGet(
+      "https://api.twitch.tv/helix/users?login=" + encodeURIComponent(channel),
+      clientId, token
+    );
+    if (!users.data || !users.data.length) throw new Error("Chaîne introuvable.");
+    const broadcasterId = users.data[0].id;
+
+    setStatus("clipStatus", "Création du clip...", "");
+    const clipRes = await twitchPost(
+      "https://api.twitch.tv/helix/clips?broadcaster_id=" + broadcasterId,
+      clientId, token
+    );
+    if (!clipRes.data || !clipRes.data.length) throw new Error("Échec de création (la chaîne est-elle en direct ?)");
+    const clipId = clipRes.data[0].id;
+    const editUrl = clipRes.data[0].edit_url;
+
+    setStatus("clipStatus", "Traitement par Twitch...", "");
+    let finalUrl = null;
+    for (let i = 0; i < 10; i++) {
+      await new Promise(res => setTimeout(res, 2000));
+      const check = await twitchGet(
+        "https://api.twitch.tv/helix/clips?id=" + clipId,
+        clientId, token
+      );
+      if (check.data && check.data[0] && check.data[0].thumbnail_url) {
+        finalUrl = check.data[0].url;
+        break;
+      }
+    }
+
+    setStatus("clipStatus", "Clip créé !", "ok");
+    const resultEl = qs("result");
+    resultEl.classList.remove("hidden");
+    resultEl.innerHTML = `<a href="${finalUrl || editUrl}" target="_blank">${finalUrl ? "▶ Voir le clip" : "✂ Éditer le clip (encore en traitement)"}</a>`;
+  } catch (e) {
+    setStatus("clipStatus", "Erreur : " + e.message, "error");
+  } finally {
+    qs("clipBtn").disabled = false;
+  }
+});
+
+// Au chargement : si on revient d'un redirect OAuth, récupérer le token du fragment
+(async function init() {
+  if (location.hash.includes("access_token")) {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const token = params.get("access_token");
+    if (token) {
+      setStore("token", token);
+      history.replaceState(null, "", location.pathname);
+      const info = await validateToken(token).catch(() => null);
+      if (info && info.login) setStore("login", info.login);
+    }
+  }
+  render();
+})();
+</script>
+</body>
+</html>
